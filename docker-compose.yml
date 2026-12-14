@@ -1,0 +1,24 @@
+# MlPlatform 학습 엔진
+#
+# AIoT 데이터 플랫폼이 사용하는 Mobius, Kafka 에 접속한다.
+# 기본값은 데이터 플랫폼(Mobius 연동 버전)의 Docker Compose 네트워크에 함께 붙는 구성이며,
+# 다른 환경에서는 아래 환경 변수를 해당 주소로 바꾼다.
+name: mlplatform
+
+services:
+  ml-engine:
+    build: .
+    image: mlplatform:1.0
+    restart: unless-stopped
+    environment:
+      MOBIUS_URL: ${MOBIUS_URL:-http://mobius:7579}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      ML_TEMPLATE: ${ML_TEMPLATE:-mlp}
+      ML_TASK: ${ML_TASK:-classification}
+    networks:
+      - dataplatform
+
+networks:
+  dataplatform:
+    name: ${DATAPLATFORM_NETWORK:-aiot-dataplatform_default}
+    external: true

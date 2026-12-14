@@ -5,6 +5,8 @@ oneM2M 표준 IoT 플랫폼(KETI Mobius)에 모인 센서 데이터로 AI 모델
 > MlPlatform 은 IoTOcean 오픈소스에 등록된 [AIoT Data Platform](https://developers.iotocean.org/opensource/aiot-data-platform)과 함께 사용합니다.
 > 데이터 플랫폼이 Mobius 에 수집한 학습 데이터를 그대로 읽어 학습하며, 두 플랫폼은 Mobius 리소스를 인터페이스로 연동됩니다.
 
+![MlPlatform 연동 구조](./docs/images/architecture.png)
+
 ## 목차
 - [소개](#소개)
 - [AIoT 데이터 플랫폼과의 연동](#aiot-데이터-플랫폼과의-연동)
@@ -31,6 +33,7 @@ MlPlatform 은 그 다음 단계로, Mobius 에 저장된 학습·평가 데이�
 - JSON 모델 템플릿(MLP, 1D-CNN)으로 모델 구성. 입력·출력 크기는 데이터에서 자동으로 결정
 - 분류·회귀 모델 학습과 성능 평가(정확도, RMSE·MAE)
 - 데이터 플랫폼의 학습 요청(Kafka)을 받아 센서별로 학습하고, 결과를 Mobius 에 기록
+- Docker Compose 로 학습 엔진 실행, 데이터 플랫폼 연동 예제 제공
 
 ---
 
@@ -49,6 +52,34 @@ MlPlatform 은 그 다음 단계로, Mobius 에 저장된 학습·평가 데이�
 ---
 
 ## 빠른 시작
+
+### 데이터 플랫폼과 함께 실행 (Docker)
+
+데이터 플랫폼(Service Manager, Mobius, Kafka)이 Docker Compose 로 실행 중인 환경에서 학습 엔진을 같은 네트워크에 붙입니다.
+
+```bash
+git clone https://github.com/AISLRobrain/MlPlatform.git
+cd MlPlatform
+docker compose up -d --build      # 학습 엔진 실행
+
+# 서비스 등록 → 예제 데이터 저장 → 학습 요청 → 학습 결과 확인
+docker compose run --rm ml-engine python examples/run_with_dataplatform.py \
+    --service-manager http://servicemanager:9090
+```
+
+```
+[1] 서비스 등록: ml_demo_1797258669 (센서 2개)
+[2] 파라미터 등록: template=cnn1d, epochs=40
+[3] 예제 학습 데이터 저장
+[4] 학습 요청: POST /run/ml-engine
+[5] 학습 결과 확인
+    /Mobius/ml_demo_1797258669/sensor1/result
+    {"template": "cnn1d", "samples": {"train": 80, "test": 24}, "metrics": {"train_loss": 0.0444, "test_loss": 0.1108, "accuracy": 0.9583}}
+```
+
+접속 주소가 다르면 [설정](#설정)의 환경 변수로 바꿉니다.
+
+### Mobius 만으로 실행 (Python)
 
 Python 3.10 이상과 접속 가능한 Mobius 가 필요합니다.
 
@@ -216,6 +247,9 @@ python engine.py
 | `ML_TEMPLATE` | 엔진의 기본 모델 템플릿 | `mlp` |
 | `ML_TASK` | 엔진의 기본 작업 | `classification` |
 | `RESULT_CONTAINER` | 학습 결과 컨테이너 이름 | `result` |
+| `DATAPLATFORM_NETWORK` | (Docker Compose) 데이터 플랫폼의 Docker 네트워크 이름 | `aiot-dataplatform_default` |
+
+Docker Compose 에서는 `MOBIUS_URL` 이 `http://mobius:7579`, `KAFKA_BOOTSTRAP_SERVERS` 가 `kafka:19092` 로 기본 설정됩니다.
 
 ---
 
@@ -232,7 +266,10 @@ MlPlatform/
 ├── train.py               # 학습 실행 (CLI)
 ├── engine.py              # 데이터 플랫폼 연동 학습 엔진 (Kafka)
 ├── examples/
+│   ├── run_with_dataplatform.py   # 데이터 플랫폼 연동 예제
 │   └── upload_sample_data.py      # 예제 학습 데이터 업로드
+├── Dockerfile
+├── docker-compose.yml
 └── requirements.txt
 ```
 
@@ -240,13 +277,14 @@ MlPlatform/
 
 ## 버전
 
-현재 버전은 **v0.71** 입니다.
+현재 버전은 **v1.0** 입니다.
 
 | 버전 | 주요 내용 |
 |------|------|
 | v0.1 | Mobius 데이터 로더, 모델 템플릿(MLP·1D-CNN) 기반 모델 구성 |
 | v0.4 | Mobius 학습 데이터 기반 모델 학습·성능 평가(분류·회귀) |
 | v0.71 | 데이터 플랫폼 연동 학습 엔진(Kafka 학습 요청 수신, 학습 결과 Mobius 저장) |
+| v1.0 | Docker Compose 실행 환경, 데이터 플랫폼 연동 예제, 연동 구조도 |
 
 ---
 
