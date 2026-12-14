@@ -1,0 +1,12 @@
+{
+  "name": "mlp",
+  "description": "다층 퍼셉트론. 길이가 짧은 센서 측정값이나 추출된 특징값에 사용한다.",
+  "layers": [
+    {"type": "Flatten"},
+    {"type": "Linear", "out_features": 64, "activation": "ReLU"},
+    {"type": "Dropout", "p": 0.1},
+    {"type": "Linear", "out_features": 32, "activation": "ReLU"},
+    {"type": "Output"}
+  ],
+  "training": {"epochs": 30, "batch_size": 16, "lr": 0.001, "optimizer": "adam"}
+}

@@ -10,6 +10,7 @@ oneM2M 표준 IoT 플랫폼(KETI Mobius)에 모인 센서 데이터로 AI 모델
 - [AIoT 데이터 플랫폼과의 연동](#aiot-데이터-플랫폼과의-연동)
 - [빠른 시작](#빠른-시작)
 - [학습 데이터 형식](#학습-데이터-형식)
+- [모델 템플릿](#모델-템플릿)
 - [설정](#설정)
 - [디렉터리 구조](#디렉터리-구조)
 - [버전](#버전)
@@ -25,6 +26,7 @@ MlPlatform 은 그 다음 단계로, Mobius 에 저장된 학습·평가 데이�
 
 ### 주요 특징
 - Mobius 컨테이너에 저장된 센서 데이터(contentInstance)를 학습·평가 데이터셋으로 변환
+- JSON 모델 템플릿(MLP, 1D-CNN)으로 모델 구성. 입력·출력 크기는 데이터에서 자동으로 결정
 
 ---
 
@@ -75,6 +77,37 @@ python examples/upload_sample_data.py --create \
 
 ---
 
+## 모델 템플릿
+
+모델 템플릿은 계층 목록(`layers`)과 기본 학습 설정(`training`)을 담은 JSON 파일입니다.
+입력 크기는 학습 데이터에서, 출력 크기는 작업(분류: 클래스 수, 회귀: 1)에서 정해지므로 같은 템플릿을 서로 다른 센서 데이터에 그대로 쓸 수 있습니다.
+
+| 템플릿 | 구성 | 용도 |
+|------|------|------|
+| `mlp` | Linear(64) → Linear(32) → Output | 길이가 짧은 측정값, 추출된 특징값 |
+| `cnn1d` | Conv1d(16) → Conv1d(32) → Linear(32) → Output | 파형 형태의 시계열 센서 데이터 |
+
+```json
+{
+  "name": "mlp",
+  "layers": [
+    {"type": "Flatten"},
+    {"type": "Linear", "out_features": 64, "activation": "ReLU"},
+    {"type": "Dropout", "p": 0.1},
+    {"type": "Linear", "out_features": 32, "activation": "ReLU"},
+    {"type": "Output"}
+  ],
+  "training": {"epochs": 30, "batch_size": 16, "lr": 0.001, "optimizer": "adam"}
+}
+```
+
+- 사용할 수 있는 계층: `Linear`, `Conv1d`, `MaxPool1d`, `AdaptiveAvgPool1d`, `Dropout`, `Flatten`, `AddChannel`, `Output`
+- `AddChannel` 은 1차원 측정값에 채널 축을 더하고, `Output` 은 작업에 맞는 출력 계층을 만듭니다.
+- 활성 함수(`activation`): `ReLU`, `Tanh`, `Sigmoid`, `GELU`
+- 새 템플릿은 `mlplatform/templates/` 에 JSON 파일로 추가하거나, 파일 경로를 직접 지정해 사용합니다.
+
+---
+
 ## 설정
 
 환경 변수로 설정합니다.
@@ -93,10 +126,22 @@ MlPlatform/
 ├── mlplatform/
 │   ├── mobius.py          # Mobius(oneM2M) HTTP 인터페이스
 │   ├── dataset.py         # contentInstance → 학습·평가 데이터셋
+│   ├── model.py           # 모델 템플릿 → 신경망 모델
+│   └── templates/         # 모델 템플릿 (mlp.json, cnn1d.json)
 ├── examples/
 │   └── upload_sample_data.py      # 예제 학습 데이터 업로드
 └── requirements.txt
 ```
+
+---
+
+## 버전
+
+현재 버전은 **v0.1** 입니다.
+
+| 버전 | 주요 내용 |
+|------|------|
+| v0.1 | Mobius 데이터 로더, 모델 템플릿(MLP·1D-CNN) 기반 모델 구성 |
 
 ---
 

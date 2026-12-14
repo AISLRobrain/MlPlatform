@@ -1,0 +1,15 @@
+{
+  "name": "cnn1d",
+  "description": "1차원 합성곱 신경망. 파형 형태의 시계열 센서 데이터에 사용한다.",
+  "layers": [
+    {"type": "AddChannel"},
+    {"type": "Conv1d", "out_channels": 16, "kernel_size": 5, "padding": 2, "activation": "ReLU"},
+    {"type": "MaxPool1d", "kernel_size": 2},
+    {"type": "Conv1d", "out_channels": 32, "kernel_size": 3, "padding": 1, "activation": "ReLU"},
+    {"type": "AdaptiveAvgPool1d", "output_size": 4},
+    {"type": "Flatten"},
+    {"type": "Linear", "out_features": 32, "activation": "ReLU"},
+    {"type": "Output"}
+  ],
+  "training": {"epochs": 30, "batch_size": 16, "lr": 0.001, "optimizer": "adam"}
+}
