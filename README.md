@@ -12,6 +12,7 @@ oneM2M 표준 IoT 플랫폼(KETI Mobius)에 모인 센서 데이터로 AI 모델
 - [학습 데이터 형식](#학습-데이터-형식)
 - [모델 템플릿](#모델-템플릿)
 - [학습 실행](#학습-실행)
+- [데이터 플랫폼 연동 학습 엔진](#데이터-플랫폼-연동-학습-엔진)
 - [설정](#설정)
 - [디렉터리 구조](#디렉터리-구조)
 - [버전](#버전)
@@ -29,6 +30,7 @@ MlPlatform 은 그 다음 단계로, Mobius 에 저장된 학습·평가 데이�
 - Mobius 컨테이너에 저장된 센서 데이터(contentInstance)를 학습·평가 데이터셋으로 변환
 - JSON 모델 템플릿(MLP, 1D-CNN)으로 모델 구성. 입력·출력 크기는 데이터에서 자동으로 결정
 - 분류·회귀 모델 학습과 성능 평가(정확도, RMSE·MAE)
+- 데이터 플랫폼의 학습 요청(Kafka)을 받아 센서별로 학습하고, 결과를 Mobius 에 기록
 
 ---
 
@@ -37,6 +39,10 @@ MlPlatform 은 그 다음 단계로, Mobius 에 저장된 학습·평가 데이�
 | 구분 | 인터페이스 | 내용 |
 |------|------|------|
 | 학습·평가 데이터 | Mobius `/{CSE}/{serviceId}/{sensorId}/train/{parameterId}`, `.../test/{parameterId}` | 데이터 플랫폼이 만든 컨테이너에 센서가 저장한 데이터를 읽음 |
+| 학습 요청 | Kafka `notification.request.engine.ml` | 데이터 플랫폼의 `POST /run/ml-engine` 요청이 전달됨 (서비스 ID, 데이터 경로, 학습 설정) |
+| 학습 설정 | 요청 메시지의 `hyperParam` | 데이터 플랫폼의 `POST /update/parameters` 에서 지정한 모델 템플릿·학습 설정 |
+| 학습 결과 | Mobius `/{CSE}/{serviceId}/{sensorId}/result` | 센서별 학습 결과(성능 지표)를 contentInstance 로 기록 |
+| 완료 응답 | Kafka `notification.response.engine.ml` | 학습 완료 여부와 결과 요약 |
 
 데이터 플랫폼의 설치와 사용법은 [AIoT Data Platform](https://developers.iotocean.org/opensource/aiot-data-platform) 페이지를 참고하세요.
 
@@ -150,6 +156,52 @@ epoch  30/30  train_loss=0.0094
 
 ---
 
+## 데이터 플랫폼 연동 학습 엔진
+
+`engine.py` 는 데이터 플랫폼의 학습 요청을 기다리다가, 요청이 오면 센서별로 모델을 학습합니다.
+
+```bash
+export MOBIUS_URL=http://localhost:7579
+export KAFKA_BOOTSTRAP_SERVERS=localhost:9092
+python engine.py
+```
+
+1. 데이터 플랫폼에 `POST /run/ml-engine` 을 요청하면 Kafka `notification.request.engine.ml` 로 학습 요청이 전달됩니다.
+2. 엔진은 요청에 담긴 센서별 학습·평가 데이터 경로(`trainDataPath`, `testDataPath`)의 데이터를 Mobius 에서 읽어 학습합니다.
+3. 센서마다 결과를 Mobius `/{CSE}/{serviceId}/{sensorId}/result` 컨테이너에 기록합니다.
+4. Kafka `notification.response.engine.ml` 로 완료(`Done`) 또는 실패(`Failed`)를 알립니다.
+
+### 학습 설정 (hyperParam)
+
+데이터 플랫폼의 `POST /update/parameters` 요청에서 `hyperParam` 으로 학습 설정을 지정합니다. 지정하지 않은 값은 엔진 기본값과 템플릿 값을 씁니다.
+
+```json
+{
+  "serviceId": "parking_service_01",
+  "sensorParam": {"sensor1": {"range": 5}},
+  "filterParam": {},
+  "hyperParam": {"template": "cnn1d", "task": "classification", "epochs": 40, "lr": 0.001}
+}
+```
+
+### 학습 결과
+
+```json
+{
+  "serviceId": "parking_service_01",
+  "sensorId": "sensor1",
+  "parameterId": "83707f9d",
+  "task": "classification",
+  "template": "cnn1d",
+  "training": {"epochs": 40, "batch_size": 16, "lr": 0.001, "optimizer": "adam"},
+  "samples": {"train": 80, "test": 24},
+  "metrics": {"train_loss": 0.0444, "test_loss": 0.1108, "accuracy": 0.9583},
+  "classes": ["sawtooth", "sine", "square"]
+}
+```
+
+---
+
 ## 설정
 
 환경 변수로 설정합니다.
@@ -158,6 +210,12 @@ epoch  30/30  train_loss=0.0094
 |------|------|------|
 | `MOBIUS_URL` | Mobius 주소 | `http://localhost:7579` |
 | `MOBIUS_ORIGIN` | oneM2M 요청자(Origin) | `SMlPlatform` |
+| `KAFKA_BOOTSTRAP_SERVERS` | Kafka 주소 | `localhost:9092` |
+| `KAFKA_REQUEST_TOPIC` | 학습 요청 토픽 | `notification.request.engine.ml` |
+| `KAFKA_RESPONSE_TOPIC` | 완료 응답 토픽 | `notification.response.engine.ml` |
+| `ML_TEMPLATE` | 엔진의 기본 모델 템플릿 | `mlp` |
+| `ML_TASK` | 엔진의 기본 작업 | `classification` |
+| `RESULT_CONTAINER` | 학습 결과 컨테이너 이름 | `result` |
 
 ---
 
@@ -172,6 +230,7 @@ MlPlatform/
 │   ├── trainer.py         # 학습·성능 평가
 │   └── templates/         # 모델 템플릿 (mlp.json, cnn1d.json)
 ├── train.py               # 학습 실행 (CLI)
+├── engine.py              # 데이터 플랫폼 연동 학습 엔진 (Kafka)
 ├── examples/
 │   └── upload_sample_data.py      # 예제 학습 데이터 업로드
 └── requirements.txt
@@ -181,12 +240,13 @@ MlPlatform/
 
 ## 버전
 
-현재 버전은 **v0.4** 입니다.
+현재 버전은 **v0.71** 입니다.
 
 | 버전 | 주요 내용 |
 |------|------|
 | v0.1 | Mobius 데이터 로더, 모델 템플릿(MLP·1D-CNN) 기반 모델 구성 |
 | v0.4 | Mobius 학습 데이터 기반 모델 학습·성능 평가(분류·회귀) |
+| v0.71 | 데이터 플랫폼 연동 학습 엔진(Kafka 학습 요청 수신, 학습 결과 Mobius 저장) |
 
 ---
 
