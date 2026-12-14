@@ -11,6 +11,7 @@ oneM2M 표준 IoT 플랫폼(KETI Mobius)에 모인 센서 데이터로 AI 모델
 - [빠른 시작](#빠른-시작)
 - [학습 데이터 형식](#학습-데이터-형식)
 - [모델 템플릿](#모델-템플릿)
+- [학습 실행](#학습-실행)
 - [설정](#설정)
 - [디렉터리 구조](#디렉터리-구조)
 - [버전](#버전)
@@ -27,6 +28,7 @@ MlPlatform 은 그 다음 단계로, Mobius 에 저장된 학습·평가 데이�
 ### 주요 특징
 - Mobius 컨테이너에 저장된 센서 데이터(contentInstance)를 학습·평가 데이터셋으로 변환
 - JSON 모델 템플릿(MLP, 1D-CNN)으로 모델 구성. 입력·출력 크기는 데이터에서 자동으로 결정
+- 분류·회귀 모델 학습과 성능 평가(정확도, RMSE·MAE)
 
 ---
 
@@ -52,6 +54,10 @@ export MOBIUS_URL=http://localhost:7579
 
 # 예제 학습 데이터(세 종류 파형)를 Mobius 에 저장
 python examples/upload_sample_data.py --create \
+    --train /Mobius/demo_service/sensor1/train/p1 --test /Mobius/demo_service/sensor1/test/p1
+
+# 학습 및 평가
+python train.py --template cnn1d \
     --train /Mobius/demo_service/sensor1/train/p1 --test /Mobius/demo_service/sensor1/test/p1
 ```
 
@@ -108,6 +114,42 @@ python examples/upload_sample_data.py --create \
 
 ---
 
+## 학습 실행
+
+`train.py` 는 Mobius 의 학습·평가 데이터 컨테이너를 지정해 모델을 한 번 학습하고 평가합니다.
+
+```bash
+python train.py --template cnn1d \
+    --train /Mobius/demo_service/sensor1/train/p1 --test /Mobius/demo_service/sensor1/test/p1
+```
+
+```
+데이터: 학습 150건, 평가 45건, 입력 형태 [64]
+epoch   5/30  train_loss=1.0041
+epoch  30/30  train_loss=0.0094
+{
+  "task": "classification",
+  "template": "cnn1d",
+  "training": {"epochs": 30, "batch_size": 16, "lr": 0.001, "optimizer": "adam"},
+  "samples": {"train": 150, "test": 45},
+  "metrics": {"train_loss": 0.0094, "test_loss": 0.0116, "accuracy": 1.0},
+  "classes": ["sawtooth", "sine", "square"]
+}
+```
+
+| 옵션 | 설명 | 기본값 |
+|------|------|------|
+| `--train`, `--test` | 학습·평가 데이터 컨테이너 경로 (여러 개 지정 가능) | 필수 |
+| `--task` | `classification` 또는 `regression` | `classification` |
+| `--template` | 모델 템플릿 이름 또는 JSON 파일 경로 | `mlp` |
+| `--epochs`, `--batch-size`, `--lr` | 템플릿의 기본 학습 설정을 바꿈 | 템플릿 값 |
+| `--mobius-url` | Mobius 주소 | `MOBIUS_URL` |
+| `--save` | 학습된 모델 가중치 저장 경로(`.pt`) | 저장 안 함 |
+
+성능 지표는 분류에서 정확도(`accuracy`), 회귀에서 `rmse`·`mae` 입니다.
+
+---
+
 ## 설정
 
 환경 변수로 설정합니다.
@@ -127,7 +169,9 @@ MlPlatform/
 │   ├── mobius.py          # Mobius(oneM2M) HTTP 인터페이스
 │   ├── dataset.py         # contentInstance → 학습·평가 데이터셋
 │   ├── model.py           # 모델 템플릿 → 신경망 모델
+│   ├── trainer.py         # 학습·성능 평가
 │   └── templates/         # 모델 템플릿 (mlp.json, cnn1d.json)
+├── train.py               # 학습 실행 (CLI)
 ├── examples/
 │   └── upload_sample_data.py      # 예제 학습 데이터 업로드
 └── requirements.txt
@@ -137,11 +181,12 @@ MlPlatform/
 
 ## 버전
 
-현재 버전은 **v0.1** 입니다.
+현재 버전은 **v0.4** 입니다.
 
 | 버전 | 주요 내용 |
 |------|------|
 | v0.1 | Mobius 데이터 로더, 모델 템플릿(MLP·1D-CNN) 기반 모델 구성 |
+| v0.4 | Mobius 학습 데이터 기반 모델 학습·성능 평가(분류·회귀) |
 
 ---
 
